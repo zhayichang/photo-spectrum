@@ -1,0 +1,9 @@
+/main.html
+/四季光谱-Codex交接.md
+/*.zip
+/lab/
+/app/node_modules/
+/app/dist/
+/app/output/
+*.spectrum
+.DS_Store

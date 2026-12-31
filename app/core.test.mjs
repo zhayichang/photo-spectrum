@@ -1,0 +1,98 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { arrange, describe, selectColors } from './arrange.mjs'
+import { defaults, geometry, fitCount, crop, slices } from './geometry.mjs'
+
+const slots = Array.from({ length: 64 }, (_, i) => i)
+test('自动选片覆盖不同色彩，避免只选导入顺序靠前的同色照片', () => {
+  const red = [0.23, 0.17, 0.04],
+    blue = [0.16, -0.06, -0.17],
+    green = [0.25, -0.15, 0.1]
+  const pool = [red, red, red, blue, green]
+  assert.deepEqual(selectColors(pool, 3), [0, 3, 4])
+  assert.deepEqual(selectColors(pool, 3, [2]), [2, 3, 4])
+  assert.deepEqual(selectColors(pool, 1, [4]), [4])
+  assert.throws(() => selectColors(pool, 1, [0, 3]), /锁定/)
+  assert.deepEqual(selectColors(pool, 6), [0, 1, 2, 3, 4])
+})
+test('无彩色照片按明度补足，重复素材仍能放满网格', () => {
+  const dark = [0.04, 0, 0],
+    middle = [0.18, 0, 0],
+    light = [0.35, 0, 0]
+  assert.deepEqual(selectColors([dark, dark, middle, light], 3), [0, 2, 3])
+  assert.equal(new Set(selectColors(Array(12).fill(dark), 8)).size, 8)
+})
+const colors = slots.map((i) => [((i * 43) % 109) / 300, Math.cos(i * 1.4) / 8, Math.sin(i * 1.4) / 8])
+
+test('不同张数和比例下，对角线两端分别取自首尾色带', () => {
+  for (const [cols, rows] of [
+    [4, 4],
+    [3, 7],
+    [8, 5],
+  ]) {
+    const ids = slots.slice(0, cols * rows)
+    const ordered = ids.map((i) => [0.2, Math.cos(i / 10), Math.sin(i / 10)])
+    const result = arrange(ordered, ids, cols, rows, 'diagonal', false)
+    assert.ok(result[0] < Math.min(cols, rows))
+    assert.ok(result.at(-1) >= ids.length - Math.min(cols, rows))
+  }
+})
+test('非方形网格跳过锁定格位后，所有方向都只用每张照片一次', () => {
+  const free = [0, 2, 3, 5, 6, 8, 9, 10, 13, 15]
+  for (const direction of ['diagonal', 'down', 'right', 'up'])
+    for (const reverse of [true, false]) {
+      const order = arrange(colors.slice(0, free.length), free, 6, 3, direction, reverse)
+      assert.deepEqual(
+        order.sort((a, b) => a - b),
+        slots.slice(0, free.length),
+      )
+    }
+  assert.deepEqual(arrange([], [], 1, 1, 'diagonal', false), [])
+  assert.deepEqual(arrange([colors[0]], [0], 1, 1, 'diagonal', false), [0])
+})
+test('纵向渐变按行分色，反转只改变色序，行内仍从暗到亮', () => {
+  const ids = slots.slice(0, 6)
+  const samples = [3, 1, 2, 6, 4, 5].map((l, i) => [l / 20, 0.1, i / 30])
+  assert.deepEqual(arrange(samples, ids, 3, 2, 'down', false), [1, 2, 0, 4, 5, 3])
+  assert.deepEqual(arrange(samples, ids, 3, 2, 'down', true), [4, 5, 3, 1, 2, 0])
+  assert.deepEqual(arrange(samples, ids, 2, 3, 'right', false), [1, 4, 2, 5, 0, 3])
+})
+test('黑、白与红色的采样', () => {
+  const rgb = (r, g, b) => describe({ width: 1, height: 1, data: [r, g, b, 255] })
+  assert.deepEqual(rgb(0, 0, 0), [0, 0, 0])
+  assert.ok(Math.abs(rgb(255, 255, 255)[0] - 0.38) < 1e-6)
+  assert.ok(rgb(255, 0, 0)[1] > 0.2)
+})
+test('方形网格的间距与切分边界', () => {
+  const layout = { ...defaults, width: 1800, height: 1800, cols: 6, rows: 6, gap: 12 }
+  const { rect, hit } = geometry(layout)
+  assert.deepEqual(rect(0), [0, 0, 290, 290])
+  assert.deepEqual(rect(35), [1510, 1510, 290, 290])
+  assert.equal(hit(290, 20), -1)
+  assert.equal(hit(302, 302), 7)
+  assert.equal(hit(1800, 400), -1)
+  const nine = slices(layout, 3, 3)
+  assert.equal(nine.length, 9)
+  assert.deepEqual(nine[4], [604, 604, 592, 592])
+  assert.throws(() => slices(layout, 4, 3), /整除/)
+})
+test('自定义画布扣除外边距与切线间隙', () => {
+  const l = { ...defaults, width: 1920, height: 1080, cols: 6, rows: 4, margin: 6, gap: 12 }
+  assert.equal(geometry(l).hit(5, 10), -1)
+  assert.deepEqual(slices(l, 3, 2).at(-1), [1286, 546, 628, 528])
+  assert.throws(() => geometry({ ...l, width: 8 }), /格位/)
+  assert.throws(() => geometry({ ...l, rows: 100 }), /400/)
+})
+test('自定义格数和取景边界', () => {
+  const prime = fitCount(17, defaults)
+  assert.equal(prime.cols * prime.rows, 18)
+  assert.deepEqual(fitCount(18, { ...defaults, width: 6000, height: 3000 }), { cols: 6, rows: 3 })
+  for (let n = 1; n <= 400; n++) {
+    const grid = fitCount(n, defaults)
+    assert.ok(grid.rows * grid.cols >= n)
+    geometry({ ...defaults, ...grid })
+  }
+  const photo = { width: 1600, height: 900 }
+  assert.deepEqual(crop(photo, { x: 0.5, y: 0.5, z: 1 }, 300, 300), [350, 0, 900, 900])
+  assert.deepEqual(crop(photo, { x: 1, y: 1, z: 2 }, 300, 300), [1150, 450, 450, 450])
+})

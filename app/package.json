@@ -1,0 +1,24 @@
+{
+  "name": "photo-spectrum",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.17",
+    "@lucide/vue": "1.98.0",
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0",
+    "vue-tsc": "^3.0.0",
+    "vite-plugin-singlefile": "^2.3.4",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "prettier": "^3.5.0",
+    "typescript": "^5.9.0"
+  }
+}
