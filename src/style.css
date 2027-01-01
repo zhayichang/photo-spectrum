@@ -651,6 +651,120 @@ output {
 .banner p {
   margin: 0 0 23px;
   font-size: 13px;
+  text-align: center;
+  padding: 0 12px;
+}
+.banner p + p {
+  margin-top: -14px;
+}
+.banner small + small {
+  margin-top: 6px;
+}
+.layout-link {
+  margin-top: 10px;
+  color: var(--gold);
+  font-size: 12px;
+}
+.minimum {
+  margin-bottom: 20px;
+  padding: 14px 18px;
+  background: #302a22;
+  border-left: 3px solid var(--gold);
+  color: var(--text);
+}
+.minimum strong {
+  color: var(--gold);
+  margin-right: 12px;
+}
+.layout-guide {
+  width: 610px;
+  border: 1px solid #404246;
+  border-radius: 14px;
+  background: var(--pane);
+  color: var(--text);
+  padding: 26px 28px;
+  box-shadow: 0 18px 70px #0009;
+}
+.layout-guide::backdrop {
+  background: #060709c4;
+}
+.layout-guide h2 {
+  font-size: 19px;
+  margin: 0;
+  letter-spacing: 1px;
+}
+.layout-guide p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #c0c1c4;
+}
+.layout-guide b,
+.layout-options em {
+  color: var(--gold);
+}
+.layout-guide .row:last-child {
+  margin-top: 24px;
+}
+.layout-guide .row button:not(.primary) {
+  color: var(--muted);
+}
+.layout-guide .row button:not(.primary):hover {
+  color: var(--gold);
+}
+.layout-options {
+  margin: 20px 0 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.layout-options button {
+  background: #25272a;
+  border: 1px solid #424449;
+  border-radius: 8px;
+  justify-content: flex-start;
+  padding: 14px;
+  min-height: 98px;
+  gap: 15px;
+  text-align: left;
+}
+.layout-options button:hover {
+  border-color: #aea291;
+}
+.layout-options button[aria-pressed='true'] {
+  border-color: var(--gold);
+  background: #342e26;
+  color: var(--gold);
+}
+.layout-options svg {
+  margin-left: auto;
+}
+.layout-options i {
+  width: 68px;
+  max-height: 76px;
+  border-radius: 3px;
+  background:
+    linear-gradient(to right, #1a1b1d 1px, transparent 1px) 0 0 / calc(100% / var(--cols)) 100%,
+    linear-gradient(to bottom, #1a1b1d 1px, transparent 1px) 0 0 / 100% calc(100% / var(--rows)),
+    linear-gradient(135deg, #bd5957, #f0b366 33%, #9daa78 50%, #65a5ab 68%, #435f94);
+}
+.layout-options strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.layout-options small {
+  display: block;
+  margin-top: 5px;
+}
+.layout-options em {
+  display: inline-block;
+  margin-left: 9px;
+  line-height: 1.7;
+  font-style: normal;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f0cb9217;
+  vertical-align: 2px;
 }
 .banner .primary {
   width: 152px;

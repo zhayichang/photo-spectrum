@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arrange, describe, selectColors } from './arrange.mjs'
-import { defaults, geometry, fitCount, crop, slices } from './geometry.mjs'
+import { defaults, geometry, fitCount, crop, slices, gridSuggestions, minPhotos } from './geometry.mjs'
 
 const slots = Array.from({ length: 64 }, (_, i) => i)
 test('自动选片覆盖不同色彩，避免只选导入顺序靠前的同色照片', () => {
@@ -82,6 +82,62 @@ test('自定义画布扣除外边距与切线间隙', () => {
   assert.deepEqual(slices(l, 3, 2).at(-1), [1286, 546, 628, 528])
   assert.throws(() => geometry({ ...l, width: 8 }), /格位/)
   assert.throws(() => geometry({ ...l, rows: 100 }), /400/)
+})
+test('能铺满时优先使用全部照片，横竖画布采用对应的行列方向', () => {
+  assert.deepEqual(fitCount(minPhotos, defaults), { cols: 4, rows: 4 })
+  assert.deepEqual(fitCount(36, defaults), { cols: 6, rows: 6 })
+  assert.deepEqual(fitCount(24, { ...defaults, width: 5400 }), { cols: 6, rows: 4 })
+  assert.deepEqual(fitCount(24, { ...defaults, height: 5400 }), { cols: 4, rows: 6 })
+})
+test('不推荐狭长的完整网格，提供少用和补片的选项', () => {
+  const awkward = fitCount(82, defaults)
+  assert.ok(awkward.cols * awkward.rows > 82)
+  assert.deepEqual(
+    gridSuggestions(83, defaults).map((g) => g.count),
+    [81, 80, 84, 90],
+  )
+  const locked = gridSuggestions(83, defaults, 82)
+  assert.ok(locked.length > 0 && locked.every((g) => g.count >= 82))
+  assert.ok(locked.some((g) => g.cols === 10 && g.rows === 10))
+})
+test('已有方阵时保持原推荐，缺少时补入最接近照片数量的方阵', () => {
+  assert.deepEqual(
+    gridSuggestions(89, defaults).map((g) => g.count),
+    [88, 81, 90, 91],
+  )
+  assert.deepEqual(
+    gridSuggestions(155, defaults).map((g) => g.count),
+    [154, 144, 156, 160],
+  )
+})
+test('同容量的手动布局和方阵都可以选', () => {
+  const choices = gridSuggestions(95, { ...defaults, cols: 5, rows: 20 }, 0, true)
+  assert.ok(choices.some((g) => g.cols === 5 && g.rows === 20))
+  assert.ok(choices.some((g) => g.cols === 10 && g.rows === 10))
+  assert.equal(choices.length, 4)
+})
+test('不同画布比例下始终保留方阵，且不超过四个选项', () => {
+  for (const layout of [defaults, { ...defaults, width: 6400 }, { ...defaults, height: 6400 }]) {
+    for (let n = minPhotos; n <= 400; n++) {
+      const choices = gridSuggestions(n, layout)
+      assert.ok(choices.length <= 4)
+      assert.ok(choices.some((g) => g.cols === g.rows))
+    }
+  }
+})
+test('所有未铺满的默认布局都有可行建议，且不会低于最低张数或超过格位上限', () => {
+  for (let n = minPhotos; n <= 400; n++) {
+    const { cols, rows } = fitCount(n, defaults)
+    if (cols * rows === n) continue
+    const choices = gridSuggestions(n, defaults)
+    assert.ok(choices.some((g) => g.count < n))
+    assert.ok(choices.some((g) => g.count > n))
+    for (const grid of choices) {
+      assert.equal(grid.count, grid.cols * grid.rows)
+      assert.ok(grid.count >= minPhotos && grid.count <= 400)
+      geometry({ ...defaults, ...grid })
+    }
+  }
 })
 test('自定义格数和取景边界', () => {
   const prime = fitCount(17, defaults)

@@ -28,11 +28,13 @@ import {
   History,
 } from '@lucide/vue'
 import { assets, type Layout } from './photos'
+import { minPhotos, recommendedPhotos } from './geometry.mjs'
 import {
   ui,
   view,
   project as p,
   cells,
+  missing,
   activeCell,
   unused,
   useUnused,
@@ -55,6 +57,7 @@ import Settings from './Settings.vue'
 import Board from './Board.vue'
 import Crop from './Crop.vue'
 import Export from './Export.vue'
+import LayoutGuide from './LayoutGuide.vue'
 const modes = [
   { key: 'import', name: '导入', icon: ImagePlus },
   { key: 'canvas', name: '画布', icon: LayoutPanelLeft },
@@ -136,7 +139,7 @@ function goBack() {
   else ui.selected = -1
 }
 window.addEventListener('keydown', (e) => {
-  if (ui.busy) return
+  if (ui.busy || ui.suggest) return
   if (e.key === 'Escape') {
     if (ui.error || ui.menu || ui.help) {
       ui.menu = ui.help = false
@@ -226,7 +229,7 @@ window.addEventListener('beforeunload', (e) => {
           </button>
           <button :disabled="!loaded" @click="saveProject(true)"><FileDown />下载工程（含原图）</button>
           <button
-            :disabled="!loaded || crop"
+            :disabled="!!missing || crop"
             @click="
               () => {
                 selectPlan('original')
@@ -244,7 +247,8 @@ window.addEventListener('beforeunload', (e) => {
           <button
             :class="{ on: m.key === currentStep }"
             :aria-current="m.key === currentStep ? 'step' : undefined"
-            :disabled="!loaded && i > 1"
+            :disabled="!!missing && i > 1"
+            :title="missing && i > 1 ? '还需添加 ' + missing + ' 张照片' : m.name"
             @click="switchPage(m.key)"
           >
             <component :is="m.icon" />{{ m.name }}
@@ -277,8 +281,17 @@ window.addEventListener('beforeunload', (e) => {
             {{ unused.length }} 张</small
           >
           <div class="grow" />
-          <button class="outline" @click="file?.click()"><Plus />添加照片</button>
-          <button class="primary" @click="switchPage('canvas')">下一步 · 画布<ArrowRight /></button>
+          <button :class="missing ? 'primary' : 'outline'" @click="file?.click()">
+            <Plus />添加照片
+          </button>
+          <button v-if="!missing" class="primary" @click="switchPage('canvas')">
+            下一步 · 画布<ArrowRight />
+          </button>
+        </div>
+        <div v-if="missing" class="minimum" role="alert">
+          <strong>还需添加 {{ missing }} 张照片</strong>
+          已导入的照片会保留。请选满 {{ minPhotos }} 张再进入排列，建议选择
+          {{ recommendedPhotos }} 张以上、色彩丰富的照片。
         </div>
         <div class="gallery">
           <figure v-for="a in library" :key="a.id" :title="a.asset.file.name">
@@ -297,6 +310,7 @@ window.addEventListener('beforeunload', (e) => {
           @open="pack?.click()" />
         <Settings
           v-if="!ui.clean && !importing"
+          @add="file?.click()"
           @open="pack?.click()"
           @live="(key, value) => (live = { [key]: value })"
           @end-live="live = {}"
@@ -385,6 +399,7 @@ window.addEventListener('beforeunload', (e) => {
     </div>
     <div v-if="ui.drag" class="veil drag">松开以导入照片或工程</div>
   </div>
+  <LayoutGuide v-if="ui.suggest" @add="file?.click()" />
   <div v-if="ui.busy" class="veil" role="status">{{ ui.busy }}</div>
   <div v-else-if="ui.error || ui.message" class="toast row" :role="ui.error ? 'alert' : 'status'">
     {{ ui.error || ui.message }}<button title="关闭" @click="ui.error = ui.message = ''"><X /></button>

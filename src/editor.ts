@@ -1,5 +1,5 @@
 import { ref, reactive, computed, shallowRef, nextTick } from 'vue'
-import { defaults, geometry, fitCount } from './geometry.mjs'
+import { defaults, geometry, fitCount, minPhotos, recommendedPhotos } from './geometry.mjs'
 import {
   type Cell,
   type Project,
@@ -33,6 +33,7 @@ export const layout = computed(() => project.value.layout)
 export const cells = computed(() => project.value.plans[project.value.active]!)
 export const activeCell = computed(() => cells.value[ui.selected])
 export const capacity = computed(() => layout.value.cols * layout.value.rows)
+export const missing = computed(() => Math.max(0, minPhotos - project.value.library.length))
 export const unused = computed(() => {
   const used = new Set(cells.value.map((c) => c.id))
   return project.value.library.filter((c) => !used.has(c.id))
@@ -42,10 +43,13 @@ function syncGrid(p: Project, count: number) {
   if (p.manualGrid) return
   Object.assign(p.layout, fitCount(Math.min(count, 400), p.layout))
 }
-function confirmSelection(p: Project, total: number) {
+// 确认只在本次编辑中有效，撤销和重做不影响它。
+let autoSelectionConfirmed = false
+function confirmSelection(p: Project, total: number, fromGuide = false) {
   const limit = p.layout.cols * p.layout.rows
-  return (
-    total <= limit ||
+  if (total <= limit || autoSelectionConfirmed) return true
+  autoSelectionConfirmed =
+    fromGuide ||
     confirm(
       '网格可容纳 ' +
         limit +
@@ -55,9 +59,9 @@ function confirmSelection(p: Project, total: number) {
         limit +
         ' 张，并按规则渐变排列。其余 ' +
         (total - limit) +
-        ' 张保留在素材栏，可随时替换。\n\n确定自动选片吗？',
+        ' 张保留在素材栏，可随时替换。\n\n确定开启自动选片吗？本次编辑中不再重复询问。',
     )
-  )
+  return autoSelectionConfirmed
 }
 export const view = reactive({ zoom: 1, x: 0, y: 0, tool: 'select' })
 export const ui = reactive({
@@ -70,6 +74,7 @@ export const ui = reactive({
   grid: false,
   menu: false,
   help: false,
+  suggest: false,
   busy: '',
   message: '',
   error: '',
@@ -122,7 +127,8 @@ function commit(p: Project) {
   ui.dirty = true
   releaseUnused()
 }
-export function change(edit: (copy: Project) => void) {
+export function change(edit: (copy: Project) => void, fromGuide = false) {
+  ui.error = ''
   const next = structuredClone(project.value)
   try {
     edit(next)
@@ -130,7 +136,7 @@ export function change(edit: (copy: Project) => void) {
     geometry(next.layout)
     const count = Math.min(next.library.length, next.layout.cols * next.layout.rows)
     if (next.plans.original!.length !== count) {
-      if (!confirmSelection(next, next.library.length)) return
+      if (!confirmSelection(next, next.library.length, fromGuide)) return
       selectForGrid(next)
       ui.selected = -1
       message('已从 ' + next.library.length + ' 张素材中放入 ' + count + ' 张')
@@ -149,9 +155,10 @@ export function historyStep(redo = false) {
   ui.selected = -1
   ui.dirty = true
   ui.error = ''
-  if (!cells.value.length) {
-    ui.page = project.value.manualGrid ? 'canvas' : 'import'
+  if (missing.value) {
+    ui.page = !cells.value.length && project.value.manualGrid ? 'canvas' : 'import'
     ui.strip = false
+    ui.clean = false
   }
   message(redo ? '已重做' : '已撤销')
 }
@@ -173,6 +180,9 @@ export function regenerate(patch: Partial<Pick<Project, 'direction' | 'reverse'>
   ui.selected = -1
 }
 export function switchPage(name: string) {
+  if (missing.value && (name === 'arrange' || name === 'export')) {
+    return message('请再添加 ' + missing.value + ' 张照片')
+  }
   if (ui.page === 'crop' && name !== 'crop') finishCrop(true)
   ui.menu = false
   ui.page = name
@@ -255,18 +265,19 @@ export function removeSelected() {
     }
   })
   ui.selected = -1
-  if (!cells.value.length) {
-    ui.page = 'canvas'
+  if (missing.value) {
+    ui.page = 'import'
     ui.strip = false
   }
 }
 function restart(p: Project) {
+  autoSelectionConfirmed = false
   project.value = p
   back.value = []
   forward.value = []
   releaseUnused()
   Object.assign(ui, {
-    page: cells.value.length ? 'arrange' : 'import',
+    page: missing.value ? 'import' : 'arrange',
     selected: -1,
     dirty: false,
     strip: false,
@@ -275,6 +286,7 @@ function restart(p: Project) {
     clean: false,
     error: '',
     grid: false,
+    suggest: false,
     sort: 'canvas',
   })
   draft.value = undefined
@@ -302,6 +314,7 @@ export function importPhotos(incoming: File[], replace = false) {
     const p = structuredClone(project.value)
     const n = p.library.length
     const total = replace ? n : n + incoming.length
+    const fillGrid = p.manualGrid && n < capacity.value && total === capacity.value
     if (replace && (!activeCell.value || incoming.length !== 1))
       throw Error('请选中要替换的照片，并选择一张新照片')
     if (total > maxPhotos) throw Error('当前最多支持 ' + maxPhotos + ' 张素材')
@@ -329,7 +342,7 @@ export function importPhotos(incoming: File[], replace = false) {
           selectForGrid(p)
         } else {
           for (const plan of Object.values(p.plans)) plan.push(...ids.map(freshCell))
-          if (!n) {
+          if (total >= minPhotos && (n < minPhotos || fillGrid)) {
             ui.busy = '分析色彩，按规则渐变排列'
             generate(p)
           }
@@ -344,15 +357,28 @@ export function importPhotos(incoming: File[], replace = false) {
       message('已替换照片，其他格位未移动')
     } else {
       ui.selected = -1
-      ui.page = 'canvas'
+      ui.page = missing.value ? 'import' : 'canvas'
       ui.strip = true
+      ui.clean = false
+      ui.message = ''
       resetView()
+      if (missing.value) return
+      if (total < capacity.value) {
+        ui.suggest = true
+        return
+      }
       message(
         unused.value.length
           ? '已选用 ' + cells.value.length + ' 张 · 另有 ' + unused.value.length + ' 张未使用'
-          : n
-            ? '已追加照片，原有位置保留。可在排列面板重新排列'
-            : '已导入 ' + ids.length + ' 张 · 已按规则渐变排列',
+          : total < recommendedPhotos
+            ? '已导入 ' +
+              total +
+              ' 张，可以开始拼图。建议选用 ' +
+              recommendedPhotos +
+              ' 张以上，让渐变更自然'
+            : n >= minPhotos && !fillGrid
+              ? '已追加照片，原有位置保留。可在排列面板重新排列'
+              : '已导入 ' + total + ' 张 · 已按规则渐变排列',
       )
     }
   })

@@ -23,6 +23,7 @@ import {
   cells,
   ui,
   capacity,
+  missing,
   unused,
   pendingGrid,
   selectPlan,
@@ -34,7 +35,7 @@ import {
 import { defaults } from './geometry.mjs'
 import type { Layout } from './photos'
 import NumberBox from './NumberBox.vue'
-const emit = defineEmits(['open', 'live', 'endLive'])
+const emit = defineEmits(['open', 'add', 'live', 'endLive'])
 const ratios = ['1:1', '4:5', '3:2', '16:9', '自定义']
 const directions = [
   { id: 'right', label: '从左向右', icon: ArrowRight },
@@ -194,6 +195,13 @@ const original = computed(() => p.value.active === 'original')
             {{ capacity - cells.length }} 格</span
           >
         </div>
+        <button
+          v-if="!missing && capacity > cells.length"
+          class="layout-link"
+          @click="ui.suggest = true"
+        >
+          查看可铺满的布局
+        </button>
       </section>
       <section>
         <h3>
@@ -257,7 +265,10 @@ const original = computed(() => p.value.active === 'original')
         </div>
       </section>
       <div class="panel-bottom">
-        <button v-if="cells.length" class="primary" @click="switchPage('arrange')">
+        <button v-if="cells.length && missing" class="primary" @click="$emit('add')">
+          还需添加 {{ missing }} 张照片
+        </button>
+        <button v-else-if="cells.length" class="primary" @click="switchPage('arrange')">
           下一步 · 色彩排列<ArrowRight />
         </button>
         <template v-else
