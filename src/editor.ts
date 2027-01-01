@@ -1,5 +1,5 @@
 import { ref, reactive, computed, shallowRef, nextTick } from 'vue'
-import { defaults, geometry, fitCount, minPhotos, recommendedPhotos } from './geometry.mjs'
+import { defaults, geometry, fitCount, minPhotos } from './geometry.mjs'
 import {
   type Cell,
   type Project,
@@ -19,6 +19,7 @@ function blank(): Project {
     name: '未命名作品',
     layout: { ...defaults },
     manualGrid: false,
+    pendingLayout: false,
     library: [],
     active: 'original',
     plans: { original: [] },
@@ -132,6 +133,10 @@ export function change(edit: (copy: Project) => void, fromGuide = false) {
   const next = structuredClone(project.value)
   try {
     edit(next)
+    if (next.pendingLayout) {
+      commit(next)
+      return
+    }
     syncGrid(next, next.library.length)
     geometry(next.layout)
     const count = Math.min(next.library.length, next.layout.cols * next.layout.rows)
@@ -155,8 +160,8 @@ export function historyStep(redo = false) {
   ui.selected = -1
   ui.dirty = true
   ui.error = ''
-  if (missing.value) {
-    ui.page = !cells.value.length && project.value.manualGrid ? 'canvas' : 'import'
+  if (missing.value || project.value.pendingLayout) {
+    ui.page = 'import'
     ui.strip = false
     ui.clean = false
   }
@@ -184,6 +189,28 @@ export function switchPage(name: string) {
     return message('请再添加 ' + missing.value + ' 张照片')
   }
   if (ui.page === 'crop' && name !== 'crop') finishCrop(true)
+  // 分批导入期间只管理素材，进入画布时再一次性选片、排列。
+  if (project.value.pendingLayout && name !== 'import') {
+    if (name !== 'canvas' || missing.value) return
+    const next = structuredClone(project.value)
+    const total = next.library.length
+    ui.error = ''
+    try {
+      syncGrid(next, total)
+      geometry(next.layout)
+      if (!confirmSelection(next, total)) return
+      selectForGrid(next)
+    } catch (e) {
+      fail(e)
+      return
+    }
+    next.pendingLayout = false
+    project.value = next
+    ui.dirty = true
+    ui.strip = true
+    ui.suggest = capacity.value > total
+    ui.message = ''
+  }
   ui.menu = false
   ui.page = name
   ui.side = true
@@ -240,6 +267,31 @@ export function useUnused(id: number) {
   })
   message('已替换，原照片保留在未使用素材中')
 }
+export function removeImported(ids: Set<number>) {
+  if (!confirm('从当前作品移除 ' + ids.size + ' 张照片？本地原图不受影响，可以撤销。')) return
+  const next = structuredClone(project.value)
+  next.library = next.library.filter((c) => !ids.has(c.id))
+  for (const plan of Object.values(next.plans)) {
+    // 保留仍在作品中的锁定照片的位置，其余照片依次补位。
+    const count = plan.filter((c) => !ids.has(c.id)).length
+    if (count === plan.length) continue
+    const free = plan.filter((c, i) => !ids.has(c.id) && (!c.locked || i >= count))
+    let i = 0
+    for (let j = 0; j < count; j++) {
+      if (!plan[j].locked || ids.has(plan[j].id)) plan[j] = free[i++]
+    }
+    plan.length = count
+    next.pendingLayout = true
+  }
+  if (!next.library.length) {
+    next.pendingLayout = false
+    next.plans = { original: [] }
+    next.active = 'original'
+  }
+  commit(next)
+  ui.selected = -1
+  message('已移除 ' + ids.size + ' 张照片，可撤销')
+}
 export function removeSelected() {
   if (!activeCell.value) return
   if (
@@ -277,7 +329,7 @@ function restart(p: Project) {
   forward.value = []
   releaseUnused()
   Object.assign(ui, {
-    page: missing.value ? 'import' : 'arrange',
+    page: missing.value || p.pendingLayout ? 'import' : 'arrange',
     selected: -1,
     dirty: false,
     strip: false,
@@ -314,17 +366,11 @@ export function importPhotos(incoming: File[], replace = false) {
     const p = structuredClone(project.value)
     const n = p.library.length
     const total = replace ? n : n + incoming.length
-    const fillGrid = p.manualGrid && n < capacity.value && total === capacity.value
     if (replace && (!activeCell.value || incoming.length !== 1))
       throw Error('请选中要替换的照片，并选择一张新照片')
     if (total > maxPhotos) throw Error('当前最多支持 ' + maxPhotos + ' 张素材')
     const files = new Map(incoming.map((file) => [nextId++, file]))
     const ids = [...files.keys()]
-    if (!replace) {
-      syncGrid(p, total)
-      geometry(p.layout)
-      if (!confirmSelection(p, total)) return
-    }
     const batch = await decode(files, total)
     for (const [id, a] of batch) assets.set(id, a)
     try {
@@ -337,16 +383,7 @@ export function importPhotos(incoming: File[], replace = false) {
         }
       } else {
         p.library.push(...ids.map(freshCell))
-        if (total > p.layout.cols * p.layout.rows) {
-          ui.busy = '分析色彩，自动选片'
-          selectForGrid(p)
-        } else {
-          for (const plan of Object.values(p.plans)) plan.push(...ids.map(freshCell))
-          if (total >= minPhotos && (n < minPhotos || fillGrid)) {
-            ui.busy = '分析色彩，按规则渐变排列'
-            generate(p)
-          }
-        }
+        p.pendingLayout = true
       }
       commit(p)
     } finally {
@@ -357,29 +394,11 @@ export function importPhotos(incoming: File[], replace = false) {
       message('已替换照片，其他格位未移动')
     } else {
       ui.selected = -1
-      ui.page = missing.value ? 'import' : 'canvas'
+      ui.page = 'import'
       ui.strip = true
       ui.clean = false
       ui.message = ''
       resetView()
-      if (missing.value) return
-      if (total < capacity.value) {
-        ui.suggest = true
-        return
-      }
-      message(
-        unused.value.length
-          ? '已选用 ' + cells.value.length + ' 张 · 另有 ' + unused.value.length + ' 张未使用'
-          : total < recommendedPhotos
-            ? '已导入 ' +
-              total +
-              ' 张，可以开始拼图。建议选用 ' +
-              recommendedPhotos +
-              ' 张以上，让渐变更自然'
-            : n >= minPhotos && !fillGrid
-              ? '已追加照片，原有位置保留。可在排列面板重新排列'
-              : '已导入 ' + total + ' 张 · 已按规则渐变排列',
-      )
     }
   })
 }

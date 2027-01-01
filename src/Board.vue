@@ -235,10 +235,13 @@ defineExpose({ zoom })
             <path d="M43 84L63 74 79 79 102 67 125 79V88H43Z" fill="#292e33" />
           </svg>
           <strong>拖入照片，开始拼图</strong>
-          <p>尽量选择色彩丰富、冷暖兼有的照片，渐变会更明显。</p>
+          <p>
+            至少选择 {{ minPhotos }} 张照片，推荐 {{ recommendedPhotos }} 张及以上，<span
+              >冷暖色调越丰富，渐变越明显。</span
+            >
+          </p>
           <p v-if="!pendingGrid">当前网格可容纳 {{ l.cols * l.rows }} 张照片</p>
-          <button class="primary" @click="$emit('add')"><Plus />选择照片</button
-          ><small>至少 {{ minPhotos }} 张 · 建议 {{ recommendedPhotos }} 张以上，过渡更自然</small>
+          <button class="primary" @click="$emit('add')"><Plus />选择照片</button>
           <small>JPG　/　PNG　/　WebP</small>
           <button v-if="ui.page === 'import'" class="open-pack" @click="$emit('open')">
             打开已有工程

@@ -15,7 +15,6 @@ import {
   Plus,
   Minus,
   X,
-  ArrowRight,
   Maximize,
   ChevronRight,
   ChevronLeft,
@@ -28,7 +27,6 @@ import {
   History,
 } from '@lucide/vue'
 import { assets, type Layout } from './photos'
-import { minPhotos, recommendedPhotos } from './geometry.mjs'
 import {
   ui,
   view,
@@ -58,6 +56,8 @@ import Board from './Board.vue'
 import Crop from './Crop.vue'
 import Export from './Export.vue'
 import LayoutGuide from './LayoutGuide.vue'
+import ColorSpectrum from './ColorSpectrum.vue'
+import ImportLibrary from './ImportLibrary.vue'
 const modes = [
   { key: 'import', name: '导入', icon: ImagePlus },
   { key: 'canvas', name: '画布', icon: LayoutPanelLeft },
@@ -70,7 +70,9 @@ const file = ref<HTMLInputElement>(),
   film = ref<HTMLElement>(),
   board = ref<InstanceType<typeof Board>>()
 const live = ref<Partial<Layout>>({})
-const loaded = computed(() => cells.value.length > 0)
+const importer = ref<InstanceType<typeof ImportLibrary>>()
+const loaded = computed(() => p.value.library.length > 0)
+const needsCanvas = computed(() => p.value.pendingLayout || !!missing.value)
 const crop = computed(() => ui.page === 'crop'),
   output = computed(() => ui.page === 'export')
 const importing = computed(() => ui.page === 'import')
@@ -146,7 +148,8 @@ window.addEventListener('keydown', (e) => {
       ui.error = ''
       return
     }
-    goBack()
+    if (importer.value) importer.value.clear()
+    else goBack()
     return
   }
   if ((e.target as Element)?.matches('input,select,textarea')) return
@@ -167,7 +170,14 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     historyStep(e.shiftKey)
   }
-  if (!loaded.value || ui.help || ui.menu || importing.value) return
+  if (!loaded.value || ui.help || ui.menu) return
+  if (importing.value) {
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault()
+      if (!e.repeat) importer.value?.removeSelection()
+    }
+    return
+  }
   if (e.key === 'Tab' && !(e.target as Element)?.closest('button')) {
     e.preventDefault()
     ui.clean = !ui.clean
@@ -229,7 +239,7 @@ window.addEventListener('beforeunload', (e) => {
           </button>
           <button :disabled="!loaded" @click="saveProject(true)"><FileDown />下载工程（含原图）</button>
           <button
-            :disabled="!!missing || crop"
+            :disabled="needsCanvas || crop"
             @click="
               () => {
                 selectPlan('original')
@@ -247,8 +257,14 @@ window.addEventListener('beforeunload', (e) => {
           <button
             :class="{ on: m.key === currentStep }"
             :aria-current="m.key === currentStep ? 'step' : undefined"
-            :disabled="!!missing && i > 1"
-            :title="missing && i > 1 ? '还需添加 ' + missing + ' 张照片' : m.name"
+            :disabled="(i > 1 && needsCanvas) || (i === 1 && p.pendingLayout && !!missing)"
+            :title="
+              missing && i > 1
+                ? '还需添加 ' + missing + ' 张照片'
+                : i > 1 && p.pendingLayout
+                  ? '请先进入画布'
+                  : m.name
+            "
             @click="switchPage(m.key)"
           >
             <component :is="m.icon" />{{ m.name }}
@@ -273,34 +289,7 @@ window.addEventListener('beforeunload', (e) => {
     <div class="middle">
       <Export v-if="output" />
       <Crop v-else-if="crop" @replace="single?.click()" />
-      <main v-else-if="importing && loaded" class="library">
-        <div class="row">
-          <h3>导入照片</h3>
-          <small
-            >共 {{ library.length }} 张 · 已选用 {{ cells.length }} 张 · 未使用
-            {{ unused.length }} 张</small
-          >
-          <div class="grow" />
-          <button :class="missing ? 'primary' : 'outline'" @click="file?.click()">
-            <Plus />添加照片
-          </button>
-          <button v-if="!missing" class="primary" @click="switchPage('canvas')">
-            下一步 · 画布<ArrowRight />
-          </button>
-        </div>
-        <div v-if="missing" class="minimum" role="alert">
-          <strong>还需添加 {{ missing }} 张照片</strong>
-          已导入的照片会保留。请选满 {{ minPhotos }} 张再进入排列，建议选择
-          {{ recommendedPhotos }} 张以上、色彩丰富的照片。
-        </div>
-        <div class="gallery">
-          <figure v-for="a in library" :key="a.id" :title="a.asset.file.name">
-            <img :src="a.asset.thumb" :alt="a.asset.file.name" loading="lazy" />
-            <small :class="{ accent: a.i >= 0 }">{{ a.i < 0 ? '未使用' : '已选用' }}</small>
-            <figcaption>{{ a.asset.file.name }}</figcaption>
-          </figure>
-        </div>
-      </main>
+      <ImportLibrary v-else-if="importing && loaded" ref="importer" @add="file?.click()" />
       <template v-else
         ><Board
           ref="board"
@@ -336,7 +325,8 @@ window.addEventListener('beforeunload', (e) => {
             activeCell ? '点击未使用的照片替换当前选中项' : '先在画布选中一张，再点击下方照片替换'
           }}</small>
         </template>
-        <div class="grow" />
+        <ColorSpectrum v-if="ui.strip && loaded && !crop && ui.sort !== 'unused'" />
+        <div v-else class="grow" />
         <div class="row centerbar" v-if="loaded && !ui.strip && !crop">
           <button title="缩小" @click="board?.zoom(0.8)"><Minus /></button
           ><button @click="resetView">

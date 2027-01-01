@@ -1,7 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { arrange, describe, selectColors } from './arrange.mjs'
-import { defaults, geometry, fitCount, crop, slices, gridSuggestions, minPhotos } from './geometry.mjs'
+import { analyzeSpectrum, arrange, describe, selectColors } from './arrange.mjs'
+import {
+  defaults,
+  geometry,
+  fitCount,
+  crop,
+  slices,
+  gridSuggestions,
+  minPhotos,
+  recommendedPhotos,
+} from './geometry.mjs'
 
 const slots = Array.from({ length: 64 }, (_, i) => i)
 test('自动选片覆盖不同色彩，避免只选导入顺序靠前的同色照片', () => {
@@ -23,6 +32,40 @@ test('无彩色照片按明度补足，重复素材仍能放满网格', () => {
   assert.equal(new Set(selectColors(Array(12).fill(dark), 8)).size, 8)
 })
 const colors = slots.map((i) => [((i * 43) % 109) / 300, Math.cos(i * 1.4) / 8, Math.sin(i * 1.4) / 8])
+
+test('素材色谱保留每张照片，按色相排序，灰阶按明度放在末尾', () => {
+  const samples = [
+    [0.38, 0, 0],
+    [0.1, 0, -0.1],
+    [0, 0, 0],
+    [0.2, 0.1, 0.05],
+  ]
+  const { swatches, label } = analyzeSpectrum(samples)
+  assert.deepEqual(
+    swatches.map((s) => s.index),
+    [3, 1, 2, 0],
+  )
+  assert.equal(swatches.at(-1).light, 1)
+  assert.equal(label, '素材较少')
+})
+test('冷暖偏向、缺少过渡色与中性色素材分别给出建议', () => {
+  const warm = Array(40).fill([0.22, 0.18, 0.08])
+  const cool = Array(40).fill([0.12, -0.02, -0.14])
+  assert.equal(analyzeSpectrum(warm).label, '整体偏暖')
+  assert.equal(analyzeSpectrum(cool).label, '整体偏冷')
+  const mixed = analyzeSpectrum([...warm, ...cool, [0.25, -0.1, 0.1]])
+  assert.equal(mixed.label, '过渡色较少')
+  assert.match(mixed.tip, /绿/)
+  assert.equal(mixed.swatches.length, 81)
+  const gray = slots.map((i) => [i / 200, 0.001, -0.002])
+  assert.equal(analyzeSpectrum(gray).label, '中性色为主')
+  assert.match(analyzeSpectrum(gray).tip, /明暗层次明显/)
+})
+test('色相相近时不夸大色差，色相丰富时区分明暗层次', () => {
+  assert.equal(analyzeSpectrum(Array(36).fill([0.2, -0.13, 0.09])).label, '色调集中')
+  assert.equal(analyzeSpectrum(colors).label, '色彩丰富')
+  assert.equal(analyzeSpectrum(colors.map(([, a, b]) => [0.22, a, b])).label, '明暗接近')
+})
 
 test('不同张数和比例下，对角线两端分别取自首尾色带', () => {
   for (const [cols, rows] of [
@@ -84,8 +127,8 @@ test('自定义画布扣除外边距与切线间隙', () => {
   assert.throws(() => geometry({ ...l, rows: 100 }), /400/)
 })
 test('能铺满时优先使用全部照片，横竖画布采用对应的行列方向', () => {
-  assert.deepEqual(fitCount(minPhotos, defaults), { cols: 4, rows: 4 })
-  assert.deepEqual(fitCount(36, defaults), { cols: 6, rows: 6 })
+  assert.deepEqual(fitCount(minPhotos, defaults), { cols: 6, rows: 6 })
+  assert.deepEqual(fitCount(recommendedPhotos, defaults), { cols: 9, rows: 9 })
   assert.deepEqual(fitCount(24, { ...defaults, width: 5400 }), { cols: 6, rows: 4 })
   assert.deepEqual(fitCount(24, { ...defaults, height: 5400 }), { cols: 4, rows: 6 })
 })

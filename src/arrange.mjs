@@ -1,4 +1,6 @@
-// 每张图只分析实际可见区域。沿用实验 I 的 OKLab 加权色相。
+// 排列时降低明度的权重，色谱显示时还原为 OKLab 明度。
+const lightnessWeight = 0.38
+const hueOf = (a, b) => (Math.atan2(b, a) + 0.9 + 2 * Math.PI) % (2 * Math.PI)
 const linear = Array.from({ length: 256 }, (_, i) => {
   const v = i / 255
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
@@ -20,12 +22,59 @@ export function describe({ width, height, data }) {
     const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
     const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
     const w = 1 + 9 * Math.hypot(A, B)
-    sumL += 0.38 * L * w
+    sumL += lightnessWeight * L * w
     sumA += A * w
     sumB += B * w
     total += w
   }
   return [sumL / total, sumA / total, sumB / total]
+}
+
+// 每张素材等权。近灰色按明度展示，不用不稳定的色相判断冷暖。
+export function analyzeSpectrum(colors) {
+  const swatches = colors.map(([l, a, b], index) => {
+    const light = l / lightnessWeight
+    const hue = Math.hypot(a, b) < 0.018 ? null : (hueOf(a, b) * 180) / Math.PI
+    return { index, light, hue, color: `oklab(${light} ${a} ${b})` }
+  })
+  swatches.sort((x, y) => (x.hue ?? 360) - (y.hue ?? 360) || x.light - y.light)
+  const result = (label, tip) => ({ swatches, label, tip })
+  if (colors.length < 6) return result('素材较少', '添加更多照片后再看整体色调')
+
+  const lights = swatches.map((s) => s.light).sort((a, b) => a - b)
+  const trim = Math.floor(lights.length * 0.1)
+  const contrast = lights[lights.length - 1 - trim] - lights[trim] >= 0.2
+  const hues = swatches.flatMap((s) => (s.hue === null ? [] : [s.hue]))
+  if (hues.length < colors.length * 0.25)
+    return result('中性色为主', contrast ? '明暗层次明显，冷暖渐变会较柔和' : '试试加入色彩鲜明的照片')
+
+  // 色谱从紫红开始，经过橙黄、绿色到蓝紫。绿色附近不强行归为冷色或暖色。
+  const warm = hues.filter((h) => h < 165).length / hues.length
+  const cool = hues.filter((h) => h >= 205).length / hues.length
+  if (cool >= 0.75) return result('整体偏冷', '可加入夕阳、灯光等橙黄色调的照片')
+  if (warm >= 0.75) return result('整体偏暖', '可加入蓝天、水面等蓝青色调的照片')
+
+  // 忽略零星色相，只看主要色带之间是否缺少过渡，不要求集齐整圈色相。
+  const bins = Array(12).fill(0)
+  for (const h of hues) bins[Math.floor(h / 30)]++
+  const bands = bins.flatMap((n, i) => (n >= hues.length * 0.025 ? [i] : []))
+  let gap = 0,
+    mid = 0
+  for (let i = 1; i < bands.length; i++) {
+    if (bands[i] - bands[i - 1] > gap) {
+      gap = bands[i] - bands[i - 1]
+      mid = Math.round((bands[i] + bands[i - 1]) / 2)
+    }
+  }
+  // 跨越色相起点的相邻紫色仍属于同一色系。
+  if (gap >= 10 || (gap < 4 && bands.length < 4))
+    return result('色调集中', '可加入不同色调的照片，拉开色彩差异')
+  if (gap >= 4) {
+    const names = ['紫红', '玫红', '红', '橙', '金黄', '黄绿', '绿', '青绿', '青', '蓝', '蓝紫', '紫']
+    return result('过渡色较少', '可加入' + names[mid] + '色调的照片，让过渡更自然')
+  }
+  if (!contrast) return result('明暗接近', '可加入更亮或更暗的照片，增强层次')
+  return result('色彩丰富', '色调过渡连贯，适合渐变排列')
 }
 
 // 逐张补足当前选片尚未覆盖的颜色。相近照片已被代表后，重复入选的收益会降低。
@@ -64,7 +113,7 @@ export function arrange(colors, slots, cols, rows, direction, reverse) {
   const n = colors.length
   if (n < 2) return colors.map((_, i) => i)
   const order = colors
-    .map(([l, a, b], i) => ({ i, l, hue: (Math.atan2(b, a) + 0.9 + 2 * Math.PI) % (2 * Math.PI) }))
+    .map(([l, a, b], i) => ({ i, l, hue: hueOf(a, b) }))
     .sort((a, b) => (reverse ? -1 : 1) * (a.hue - b.hue))
   const cells = slots
     .map((slot, i) => {
@@ -87,9 +136,11 @@ export function arrange(colors, slots, cols, rows, direction, reverse) {
   let start = 0
   for (const band of bands) {
     const group = order.slice(start, start + band.length).sort((a, b) => a.l - b.l)
-    band.sort((a, b) => a.across - b.across).forEach((c, i) => {
-      result[c.i] = group[i].i
-    })
+    band
+      .sort((a, b) => a.across - b.across)
+      .forEach((c, i) => {
+        result[c.i] = group[i].i
+      })
     start += band.length
   }
   return result

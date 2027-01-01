@@ -9,6 +9,7 @@ export type Project = {
   name: string
   layout: Layout
   manualGrid: boolean
+  pendingLayout: boolean
   library: Cell[]
   active: Plan
   plans: Partial<Record<Plan, Cell[]>>
@@ -17,7 +18,7 @@ export type Project = {
   keepLocks: boolean
   keepCrop: boolean
 }
-export type Asset = { file: File; preview: HTMLCanvasElement; thumb: string }
+export type Asset = { file: File; preview: HTMLCanvasElement; thumb: string; color: number[] }
 export const maxPhotos = 1000
 export const assets = new Map<number, Asset>()
 export function canvas(width: number, height: number) {
@@ -45,8 +46,15 @@ export async function readPhoto(file: File, previewSize: number): Promise<Asset>
   bitmap.close()
   const factor = 160 / Math.max(preview.width, preview.height)
   const small = canvas(preview.width * factor, preview.height * factor)
-  small.getContext('2d')!.drawImage(preview, 0, 0, small.width, small.height)
-  return { file, preview, thumb: small.toDataURL('image/jpeg', 0.85) }
+  const ctx = small.getContext('2d')!
+  ctx.drawImage(preview, 0, 0, small.width, small.height)
+  const thumb = small.toDataURL('image/jpeg', 0.85)
+  // 素材色谱只采样一次整张照片，不随画布取景变化。
+  small.width = 64
+  small.height = 48
+  ctx.drawImage(preview, 0, 0, small.width, small.height)
+  const color = describe(ctx.getImageData(0, 0, small.width, small.height))
+  return { file, preview, thumb, color }
 }
 export function draw(
   g: CanvasRenderingContext2D,

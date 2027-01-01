@@ -50,6 +50,7 @@ export async function unpack(blob: Blob) {
   p.library ??= p.plans.original.map((c) => ({ ...c, locked: false }))
   // 旧工程曾按计划张数生成网格，沿用保存时的行列，避免再次编辑时改变布局。
   p.manualGrid = !!gridCount || (p.manualGrid ?? true)
+  p.pendingLayout ??= false
   // 沿用旧工程保存时的画面和取景，用户主动重新排列时才应用规则渐变。
   const savedMode: string = p.active
   if (savedMode === 'bands' || savedMode === 'smooth') {
@@ -69,7 +70,8 @@ export async function unpack(blob: Blob) {
   }
   if (cursor !== blob.size) throw Error('工程数据不完整')
   if (
-    !count ||
+    !p.library.length ||
+    (!count && !p.pendingLayout) ||
     files.size !== p.library.length ||
     assetIds(p).size !== files.size ||
     count > p.layout.cols * p.layout.rows ||

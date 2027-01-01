@@ -8,8 +8,8 @@ export const defaults = {
   bg: '#000000',
 }
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi))
-export const minPhotos = 16
-export const recommendedPhotos = 36
+export const minPhotos = 36
+export const recommendedPhotos = 81
 
 // 按扣除间距后的单格比例衡量裁剪幅度，排除长条网格。
 function fullGrid(count, layout) {
