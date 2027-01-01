@@ -289,9 +289,9 @@ window.addEventListener('beforeunload', (e) => {
           <button
             :class="{ on: m.key === currentStep }"
             :aria-current="m.key === currentStep ? 'step' : undefined"
-            :disabled="(i > 1 && needsCanvas) || (i === 1 && p.pendingLayout && !!missing)"
+            :disabled="(i > 1 && needsCanvas) || (i === 1 && !!missing)"
             :title="
-              missing && i > 1
+              missing && i > 0
                 ? '还需添加 ' + missing + ' 张照片'
                 : i > 1 && p.pendingLayout
                   ? '请先进入画布'

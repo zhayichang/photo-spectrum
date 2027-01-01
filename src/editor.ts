@@ -203,13 +203,13 @@ export function regenerate(patch: Partial<Pick<Project, 'direction' | 'reverse'>
   ui.selected = -1
 }
 export function switchPage(name: string) {
-  if (missing.value && (name === 'arrange' || name === 'export')) {
+  if (missing.value && name !== 'import') {
     return message('请再添加 ' + missing.value + ' 张照片')
   }
   if (ui.page === 'crop' && name !== 'crop') finishCrop(true)
   // 分批导入期间只管理素材，进入画布时再一次性选片、排列。
   if (project.value.pendingLayout && name !== 'import') {
-    if (name !== 'canvas' || missing.value) return
+    if (name !== 'canvas') return
     const next = structuredClone(project.value)
     const total = next.library.length
     ui.error = ''
