@@ -2,19 +2,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 export default defineConfig({
+  root: 'src',
   plugins: [
-    {
-      name: 'editor-entry',
-      transformIndexHtml: {
-        order: 'pre',
-        handler(html) {
-          return html.replace(
-            '<meta http-equiv="refresh" content="0; url=./dist/index.html" />',
-            '<script type="module" src="./main.ts"></script>',
-          )
-        },
-      },
-    },
     vue(),
     viteSingleFile(),
     {
@@ -27,6 +16,6 @@ export default defineConfig({
       },
     },
   ],
-  build: { target: 'es2022', modulePreload: false, emptyOutDir: false },
+  build: { outDir: '../dist', target: 'es2022', modulePreload: false, emptyOutDir: false },
   base: './',
 })

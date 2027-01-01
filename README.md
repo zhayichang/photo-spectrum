@@ -1,6 +1,10 @@
 # 四季光谱
 
-在电脑上用 Chrome 打开 [dist/index.html](./dist/index.html)，可以直接离线使用。这个文件包含整个编辑器，单独复制到其他文件夹也能打开。照片需要自己导入。
+四季光谱是一款在浏览器本地运行的摄影拼图工具。它根据照片的色彩和明暗自动选片、排列，支持自定义画布、单张取景和分图导出。
+
+**离线使用**　下载仓库根目录的 [index.html](./index.html)，用桌面 Chrome 打开即可。这个文件包含整个编辑器，可以单独复制使用。照片由你从本机导入。
+
+**GitHub Pages**　在仓库的 Settings → Pages 中选择 Deploy from a branch，分支选 `main`，目录选 `/ (root)`。根目录已包含构建好的网页，无需在线编译。私有仓库的 Pages 支持取决于账号方案。发布前请注意，站点及发布目录内的文件可能公开访问，详见 [GitHub Pages 发布说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
 ## 做一张拼图
 
@@ -29,4 +33,4 @@ npm test
 npm run build
 ```
 
-开发预览使用 `npm run dev`，仅监听本机。打包入口是 `dist/index.html`。
+开发预览使用 `npm run dev`，仅监听本机。源文件位于 `src/`。修改源码后运行 `npm run build`，会自动将单文件构建结果同步到根目录的 `index.html`。提交时请将它与源码一起提交。
