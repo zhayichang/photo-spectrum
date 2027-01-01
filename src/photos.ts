@@ -10,6 +10,7 @@ export type Project = {
   layout: Layout
   manualGrid: boolean
   pendingLayout: boolean
+  layoutSource?: number[]
   library: Cell[]
   active: Plan
   plans: Partial<Record<Plan, Cell[]>>

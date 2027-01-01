@@ -48,7 +48,7 @@ function apply() {
       <button aria-label="关闭并保留当前布局" @click="ui.suggest = false"><X /></button>
     </div>
     <p>
-      已导入 <b>{{ total }} 张</b>照片，当前网格还剩
+      已导入 <b>{{ total }} 张</b>照片，全部放入后还剩
       <b>{{ blanks }} 格</b>。选择下方布局铺满画布，或保留空格。
     </p>
     <p v-if="total < recommendedPhotos">

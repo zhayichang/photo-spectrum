@@ -44,6 +44,19 @@ function syncGrid(p: Project, count: number) {
   if (p.manualGrid) return
   Object.assign(p.layout, fitCount(Math.min(count, 400), p.layout))
 }
+// 只记录原素材的 ID，分批增减、撤销或恢复草稿后仍能合并为一次提示。
+function markLibraryChange(next: Project) {
+  if (cells.value.length && !project.value.pendingLayout) {
+    next.layoutSource = project.value.library.map((c) => c.id)
+  }
+  const source = next.layoutSource
+  next.pendingLayout =
+    next.library.length > 0 &&
+    (!source ||
+      source.length !== next.library.length ||
+      source.some((id, i) => next.library[i].id !== id))
+  if (!next.pendingLayout) delete next.layoutSource
+}
 // 确认只在本次编辑中有效，撤销和重做不影响它。
 let autoSelectionConfirmed = false
 function confirmSelection(p: Project, total: number, fromGuide = false) {
@@ -76,6 +89,7 @@ export const ui = reactive({
   menu: false,
   help: false,
   suggest: false,
+  updateCanvas: false,
   busy: '',
   message: '',
   error: '',
@@ -140,7 +154,12 @@ export function change(edit: (copy: Project) => void, fromGuide = false) {
     syncGrid(next, next.library.length)
     geometry(next.layout)
     const count = Math.min(next.library.length, next.layout.cols * next.layout.rows)
-    if (next.plans.original!.length !== count) {
+    // 保留画布后可能同时有空格和备用照片。取景、锁定等操作不应触发补位。
+    const gridChanged =
+      next.layout.cols !== layout.value.cols ||
+      next.layout.rows !== layout.value.rows ||
+      next.manualGrid !== project.value.manualGrid
+    if ((gridChanged || fromGuide) && next.plans.original!.length !== count) {
       if (!confirmSelection(next, next.library.length, fromGuide)) return
       selectForGrid(next)
       ui.selected = -1
@@ -184,7 +203,7 @@ export function regenerate(patch: Partial<Pick<Project, 'direction' | 'reverse'>
   })
   ui.selected = -1
 }
-export function switchPage(name: string) {
+export function switchPage(name: string, update?: 'keep' | 'select' | 'auto') {
   if (missing.value && (name === 'arrange' || name === 'export')) {
     return message('请再添加 ' + missing.value + ' 张照片')
   }
@@ -192,23 +211,32 @@ export function switchPage(name: string) {
   // 分批导入期间只管理素材，进入画布时再一次性选片、排列。
   if (project.value.pendingLayout && name !== 'import') {
     if (name !== 'canvas' || missing.value) return
+    if (cells.value.length && !update) {
+      ui.updateCanvas = true
+      return
+    }
+    ui.updateCanvas = false
     const next = structuredClone(project.value)
     const total = next.library.length
     ui.error = ''
     try {
-      syncGrid(next, total)
-      geometry(next.layout)
-      if (!confirmSelection(next, total)) return
-      selectForGrid(next)
+      if (update) next.manualGrid = update !== 'auto'
+      if (update !== 'keep') {
+        syncGrid(next, total)
+        geometry(next.layout)
+        if (!confirmSelection(next, total, !!update)) return
+        selectForGrid(next)
+      }
     } catch (e) {
       fail(e)
       return
     }
     next.pendingLayout = false
+    delete next.layoutSource
     project.value = next
     ui.dirty = true
     ui.strip = true
-    ui.suggest = capacity.value > total
+    ui.suggest = (!update || update === 'auto') && capacity.value > total
     ui.message = ''
   }
   ui.menu = false
@@ -281,10 +309,9 @@ export function removeImported(ids: Set<number>) {
       if (!plan[j].locked || ids.has(plan[j].id)) plan[j] = free[i++]
     }
     plan.length = count
-    next.pendingLayout = true
   }
+  markLibraryChange(next)
   if (!next.library.length) {
-    next.pendingLayout = false
     next.plans = { original: [] }
     next.active = 'original'
   }
@@ -339,6 +366,7 @@ function restart(p: Project) {
     error: '',
     grid: false,
     suggest: false,
+    updateCanvas: false,
     sort: 'canvas',
   })
   draft.value = undefined
@@ -383,7 +411,7 @@ export function importPhotos(incoming: File[], replace = false) {
         }
       } else {
         p.library.push(...ids.map(freshCell))
-        p.pendingLayout = true
+        markLibraryChange(p)
       }
       commit(p)
     } finally {
@@ -423,7 +451,8 @@ export function openProject(file?: File) {
     const batch = await decode(files, files.size)
     assets.clear()
     for (const [id, a] of batch) assets.set(id, a)
-    nextId = Math.max(...files.keys()) + 1
+    // 已移除的照片仍可能在本轮更新前的清单中，不能把它的 ID 分给新照片。
+    nextId = Math.max(...files.keys(), ...(p.layoutSource ?? [])) + 1
     restart(p)
     message('已恢复工程和照片排列')
   })

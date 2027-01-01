@@ -712,6 +712,43 @@ output {
 .layout-guide .row button:not(.primary):hover {
   color: var(--gold);
 }
+.canvas-update {
+  width: 520px;
+}
+.update-options {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+.update-options button {
+  background: #25272a;
+  border: 1px solid #424449;
+  border-radius: 8px;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 15px;
+  padding: 14px 16px;
+  white-space: normal;
+  font-weight: 550;
+}
+.update-options button:hover,
+.update-options button:focus-visible {
+  border-color: var(--gold);
+  background: #342e26;
+}
+.update-options svg:first-child {
+  color: var(--gold);
+  width: 21px;
+  height: 21px;
+}
+.update-options svg:last-child {
+  color: var(--muted);
+  margin-left: auto;
+}
+.update-options small {
+  display: block;
+  margin-top: 4px;
+}
 .layout-options {
   margin: 20px 0 16px;
   display: grid;

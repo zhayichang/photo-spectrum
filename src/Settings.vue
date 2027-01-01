@@ -196,7 +196,7 @@ const original = computed(() => p.value.active === 'original')
           >
         </div>
         <button
-          v-if="!missing && capacity > cells.length"
+          v-if="!missing && capacity > p.library.length"
           class="layout-link"
           @click="ui.suggest = true"
         >

@@ -56,6 +56,7 @@ import Board from './Board.vue'
 import Crop from './Crop.vue'
 import Export from './Export.vue'
 import LayoutGuide from './LayoutGuide.vue'
+import CanvasUpdate from './CanvasUpdate.vue'
 import ColorSpectrum from './ColorSpectrum.vue'
 import ImportLibrary from './ImportLibrary.vue'
 const modes = [
@@ -141,7 +142,7 @@ function goBack() {
   else ui.selected = -1
 }
 window.addEventListener('keydown', (e) => {
-  if (ui.busy || ui.suggest) return
+  if (ui.busy || ui.suggest || ui.updateCanvas) return
   if (e.key === 'Escape') {
     if (ui.error || ui.menu || ui.help) {
       ui.menu = ui.help = false
@@ -390,6 +391,7 @@ window.addEventListener('beforeunload', (e) => {
     <div v-if="ui.drag" class="veil drag">松开以导入照片或工程</div>
   </div>
   <LayoutGuide v-if="ui.suggest" @add="file?.click()" />
+  <CanvasUpdate v-if="ui.updateCanvas" />
   <div v-if="ui.busy" class="veil" role="status">{{ ui.busy }}</div>
   <div v-else-if="ui.error || ui.message" class="toast row" :role="ui.error ? 'alert' : 'status'">
     {{ ui.error || ui.message }}<button title="关闭" @click="ui.error = ui.message = ''"><X /></button>

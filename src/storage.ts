@@ -71,6 +71,10 @@ export async function unpack(blob: Blob) {
   if (cursor !== blob.size) throw Error('工程数据不完整')
   if (
     !p.library.length ||
+    (p.layoutSource !== undefined &&
+      (!Array.isArray(p.layoutSource) ||
+        p.layoutSource.length > maxPhotos ||
+        !p.layoutSource.every((id) => Number.isSafeInteger(id) && id > 0))) ||
     (!count && !p.pendingLayout) ||
     files.size !== p.library.length ||
     assetIds(p).size !== files.size ||
