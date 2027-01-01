@@ -307,19 +307,22 @@ defineExpose({ zoom })
           <button @click="$emit('replace')"><Replace />替换</button>
           <button title="移出照片" @click="removeSelected"><Trash2 /></button>
         </div>
-        <div v-else-if="!ui.strip" class="row tips">
+        <div v-else-if="!ui.strip && ui.page !== 'arrange'" class="row tips">
           <MousePointer2 />点击选择照片<i class="bar" />拖动交换位置<i class="bar" />双击调整取景
         </div>
         <div v-else class="row board-zoom">
-          <button aria-label="缩小" @click="zoom(0.8)"><Minus /></button
-          ><button @click="resetView">
-            {{ view.zoom === 1 ? '适应窗口' : Math.round(view.zoom * 100) + '%' }}</button
-          ><button aria-label="放大" @click="zoom(1.25)"><Plus /></button><i class="bar" /><button
-            title="全屏预览"
-            @click="ui.clean = true"
-          >
-            <Maximize />
-          </button>
+          <slot />
+          <template v-if="ui.strip">
+            <button aria-label="缩小" @click="zoom(0.8)"><Minus /></button
+            ><button @click="resetView">
+              {{ view.zoom === 1 ? '适应窗口' : Math.round(view.zoom * 100) + '%' }}</button
+            ><button aria-label="放大" @click="zoom(1.25)"><Plus /></button><i class="bar" /><button
+              title="全屏预览"
+              @click="ui.clean = true"
+            >
+              <Maximize />
+            </button>
+          </template>
         </div>
         <button v-if="!ui.side" title="展开面板" class="restore" @click="ui.side = true">
           <PanelRight />

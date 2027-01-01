@@ -44,7 +44,7 @@ function syncGrid(p: Project, count: number) {
   if (p.manualGrid) return
   Object.assign(p.layout, fitCount(Math.min(count, 400), p.layout))
 }
-// 只记录原素材的 ID，分批增减、撤销或恢复草稿后仍能合并为一次提示。
+// 只记录原素材的 ID，分批增减、撤销或恢复草稿后仍能识别素材是否变化。
 function markLibraryChange(next: Project) {
   if (cells.value.length && !project.value.pendingLayout) {
     next.layoutSource = project.value.library.map((c) => c.id)
@@ -89,7 +89,6 @@ export const ui = reactive({
   menu: false,
   help: false,
   suggest: false,
-  updateCanvas: false,
   busy: '',
   message: '',
   error: '',
@@ -203,7 +202,7 @@ export function regenerate(patch: Partial<Pick<Project, 'direction' | 'reverse'>
   })
   ui.selected = -1
 }
-export function switchPage(name: string, update?: 'keep' | 'select' | 'auto') {
+export function switchPage(name: string) {
   if (missing.value && (name === 'arrange' || name === 'export')) {
     return message('请再添加 ' + missing.value + ' 张照片')
   }
@@ -211,22 +210,16 @@ export function switchPage(name: string, update?: 'keep' | 'select' | 'auto') {
   // 分批导入期间只管理素材，进入画布时再一次性选片、排列。
   if (project.value.pendingLayout && name !== 'import') {
     if (name !== 'canvas' || missing.value) return
-    if (cells.value.length && !update) {
-      ui.updateCanvas = true
-      return
-    }
-    ui.updateCanvas = false
     const next = structuredClone(project.value)
     const total = next.library.length
     ui.error = ''
     try {
-      if (update) next.manualGrid = update !== 'auto'
-      if (update !== 'keep') {
-        syncGrid(next, total)
-        geometry(next.layout)
-        if (!confirmSelection(next, total, !!update)) return
-        selectForGrid(next)
-      }
+      // 补图时沿用已选网格，超过格位数后按全部素材重新布局。
+      if (cells.value.length && total > capacity.value) next.manualGrid = false
+      syncGrid(next, total)
+      geometry(next.layout)
+      if (!confirmSelection(next, total, !!cells.value.length)) return
+      selectForGrid(next)
     } catch (e) {
       fail(e)
       return
@@ -236,7 +229,7 @@ export function switchPage(name: string, update?: 'keep' | 'select' | 'auto') {
     project.value = next
     ui.dirty = true
     ui.strip = true
-    ui.suggest = (!update || update === 'auto') && capacity.value > total
+    ui.suggest = !next.manualGrid && capacity.value > total
     ui.message = ''
   }
   ui.menu = false
@@ -366,7 +359,6 @@ function restart(p: Project) {
     error: '',
     grid: false,
     suggest: false,
-    updateCanvas: false,
     sort: 'canvas',
   })
   draft.value = undefined
@@ -427,6 +419,9 @@ export function importPhotos(incoming: File[], replace = false) {
       ui.clean = false
       ui.message = ''
       resetView()
+      if (p.manualGrid && n < capacity.value && total === capacity.value && cells.value.length) {
+        switchPage('canvas')
+      }
     }
   })
 }

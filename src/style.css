@@ -712,43 +712,6 @@ output {
 .layout-guide .row button:not(.primary):hover {
   color: var(--gold);
 }
-.canvas-update {
-  width: 520px;
-}
-.update-options {
-  display: grid;
-  gap: 10px;
-  margin-top: 20px;
-}
-.update-options button {
-  background: #25272a;
-  border: 1px solid #424449;
-  border-radius: 8px;
-  text-align: left;
-  justify-content: flex-start;
-  gap: 15px;
-  padding: 14px 16px;
-  white-space: normal;
-  font-weight: 550;
-}
-.update-options button:hover,
-.update-options button:focus-visible {
-  border-color: var(--gold);
-  background: #342e26;
-}
-.update-options svg:first-child {
-  color: var(--gold);
-  width: 21px;
-  height: 21px;
-}
-.update-options svg:last-child {
-  color: var(--muted);
-  margin-left: auto;
-}
-.update-options small {
-  display: block;
-  margin-top: 4px;
-}
 .layout-options {
   margin: 20px 0 16px;
   display: grid;
@@ -1110,6 +1073,44 @@ footer {
 .bottom button:not(.strip-toggle) {
   color: var(--muted);
   font-size: 12px;
+}
+.bottom button.replace-ready:not(.strip-toggle),
+.edit-tip > svg {
+  color: var(--gold);
+}
+.edit-tip {
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.replace-tip {
+  position: relative;
+  background: #35312b;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.replace-tip::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: inherit;
+}
+.bottom:has(.replace-tip) .spectrum {
+  overflow: hidden;
+}
+@media (max-width: 1100px) {
+  .bottom:has(.replace-tip) {
+    gap: 10px;
+  }
+  .bottom:has(.replace-tip) .spectrum {
+    visibility: hidden;
+  }
+}
+.board-zoom:empty {
+  display: none;
 }
 .centerbar {
   position: absolute;

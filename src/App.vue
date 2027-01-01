@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick } from 'vue'
 import {
+  Move,
   Undo2,
   Redo2,
   Download,
@@ -56,7 +57,6 @@ import Board from './Board.vue'
 import Crop from './Crop.vue'
 import Export from './Export.vue'
 import LayoutGuide from './LayoutGuide.vue'
-import CanvasUpdate from './CanvasUpdate.vue'
 import ColorSpectrum from './ColorSpectrum.vue'
 import ImportLibrary from './ImportLibrary.vue'
 const modes = [
@@ -78,6 +78,37 @@ const crop = computed(() => ui.page === 'crop'),
   output = computed(() => ui.page === 'export')
 const importing = computed(() => ui.page === 'import')
 const currentStep = computed(() => (crop.value ? ui.cropFrom : ui.page))
+const canReplace = computed(() => activeCell.value && !activeCell.value.locked)
+const seenTips = ref(new Set<string>())
+const tip = computed(() => {
+  if (ui.clean || ui.busy || ui.help || ui.suggest || ui.error || ui.message) return
+  if (ui.page !== 'arrange' && ui.page !== 'canvas') return
+  if (ui.page === 'arrange' && !activeCell.value && !seenTips.value.has('move')) return 'move'
+  if (
+    ui.strip &&
+    unused.value.length &&
+    ui.sort !== 'unused' &&
+    !activeCell.value?.locked &&
+    !seenTips.value.has('replace')
+  )
+    return 'replace'
+})
+watch(tip, (name, previous, onCleanup) => {
+  if (previous) seenTips.value.add(previous)
+  if (!name) return
+  const key = 'photo-spectrum:tip:' + name
+  try {
+    if (localStorage.getItem(key)) {
+      seenTips.value.add(name)
+      return
+    }
+    localStorage.setItem(key, '1')
+  } catch (error) {
+    console.warn('无法保存操作提示状态，本次打开期间不再重复提示', error)
+  }
+  const timer = window.setTimeout(() => seenTips.value.add(name), 8000)
+  onCleanup(() => clearTimeout(timer))
+})
 const library = computed(() => {
   const slots = new Map(cells.value.map((c, i) => [c.id, i]))
   return p.value.library.map(({ id }) => ({ id, i: slots.get(id) ?? -1, asset: assets.get(id)! }))
@@ -142,7 +173,7 @@ function goBack() {
   else ui.selected = -1
 }
 window.addEventListener('keydown', (e) => {
-  if (ui.busy || ui.suggest || ui.updateCanvas) return
+  if (ui.busy || ui.suggest) return
   if (e.key === 'Escape') {
     if (ui.error || ui.menu || ui.help) {
       ui.menu = ui.help = false
@@ -297,7 +328,13 @@ window.addEventListener('beforeunload', (e) => {
           :live
           @add="file?.click()"
           @replace="single?.click()"
-          @open="pack?.click()" />
+          @open="pack?.click()"
+        >
+          <div v-if="tip === 'move'" class="row edit-tip" role="status">
+            <Move />拖动照片交换位置<i class="bar" />双击调整取景
+            <button aria-label="关闭排列提示" @click="seenTips.add('move')"><X /></button>
+          </div>
+        </Board>
         <Settings
           v-if="!ui.clean && !importing"
           @add="file?.click()"
@@ -319,11 +356,31 @@ window.addEventListener('beforeunload', (e) => {
             <option value="import">按导入顺序</option>
             <option v-if="unused.length" value="unused">未使用（{{ unused.length }}）</option>
           </select>
-          <button v-if="unused.length && ui.sort !== 'unused'" @click="ui.sort = 'unused'">
-            未使用 {{ unused.length }} 张
+          <button
+            v-if="unused.length && ui.sort !== 'unused'"
+            :class="{ 'replace-ready': canReplace }"
+            @click="ui.sort = 'unused'"
+          >
+            {{
+              canReplace
+                ? '从 ' + unused.length + ' 张未使用照片中替换'
+                : '未使用 ' + unused.length + ' 张'
+            }}
           </button>
+          <div v-if="tip === 'replace'" class="row edit-tip replace-tip" role="status">
+            {{
+              canReplace
+                ? '点击未使用的照片即可替换当前照片'
+                : '选中画布上的照片，再点击未使用的照片即可替换'
+            }}
+            <button aria-label="关闭替换提示" @click="seenTips.add('replace')"><X /></button>
+          </div>
           <small v-if="ui.sort === 'unused'">{{
-            activeCell ? '点击未使用的照片替换当前选中项' : '先在画布选中一张，再点击下方照片替换'
+            activeCell?.locked
+              ? '请先解锁选中的照片'
+              : canReplace
+                ? '点击未使用的照片替换当前选中项'
+                : '先在画布选中一张，再点击下方照片替换'
           }}</small>
         </template>
         <ColorSpectrum v-if="ui.strip && loaded && !crop && ui.sort !== 'unused'" />
@@ -378,6 +435,10 @@ window.addEventListener('beforeunload', (e) => {
         <h3>
           快捷键<button aria-label="关闭" @click="ui.help = false"><X /></button>
         </h3>
+        <p>拖动到另一张照片上，交换位置</p>
+        <p>双击照片，调整取景</p>
+        <p>选中画布上的照片，再点击素材栏中的未使用照片，即可替换</p>
+        <hr />
         <p>撤销 / 重做　　⌘ Z / ⇧ ⌘ Z</p>
         <p>保存草稿　　　 ⌘ S</p>
         <p>下载工程　　　 ⇧ ⌘ S</p>
@@ -391,7 +452,6 @@ window.addEventListener('beforeunload', (e) => {
     <div v-if="ui.drag" class="veil drag">松开以导入照片或工程</div>
   </div>
   <LayoutGuide v-if="ui.suggest" @add="file?.click()" />
-  <CanvasUpdate v-if="ui.updateCanvas" />
   <div v-if="ui.busy" class="veil" role="status">{{ ui.busy }}</div>
   <div v-else-if="ui.error || ui.message" class="toast row" :role="ui.error ? 'alert' : 'status'">
     {{ ui.error || ui.message }}<button title="关闭" @click="ui.error = ui.message = ''"><X /></button>
